@@ -81,7 +81,7 @@ val ScalaLTS = "3.3.8"
 val ScalaNext = "3.7.4"
 
 val jsoniterVersion = "2.43.0"
-val smithyVersion = "1.75.0"
+val smithyVersion = "1.75.1"
 
 ThisBuild / scalaVersion := ScalaNext
 
