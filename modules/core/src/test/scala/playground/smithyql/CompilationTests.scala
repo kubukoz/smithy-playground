@@ -51,13 +51,14 @@ import playground.types.IorThrow
 import smithy.api.TimestampFormat
 import smithy4s.Blob
 import smithy4s.Document
+import smithy4s.Nullable
 import smithy4s.Refinement
 import smithy4s.Service
 import smithy4s.ShapeId
 import smithy4s.ShapeTag
-import smithy4s.Timestamp
 import smithy4s.dynamic.DynamicSchemaIndex
 import smithy4s.schema.Schema
+import smithy4s.time.Timestamp
 import weaver.*
 import weaver.scalacheck.Checkers
 
@@ -929,14 +930,15 @@ object CompilationTests extends SimpleIOSuite with Checkers {
   }
 
   pureTest("sparse list of ints") {
-    implicit val diffSSL: Diff[SampleSparseList] = Diff[List[Option[Int]]].contramap(_.value)
+    implicit val diffSSL: Diff[SampleSparseList] = Diff[List[Option[Int]]]
+      .contramap(_.value.map(_.toOption))
 
     assertNoDiff(
       compile[SampleSparseList](
         WithSource.liftId(List[InputNode[Id]](1, NullLiteral(), 3).mapK(WithSource.liftId))
       ).leftMap(_.map(_.err)),
       Ior.right(
-        SampleSparseList(List(Some(1), None, Some(3)))
+        SampleSparseList(List(Nullable.Value(1), Nullable.Null, Nullable.Value(3)))
       ),
     )
   }

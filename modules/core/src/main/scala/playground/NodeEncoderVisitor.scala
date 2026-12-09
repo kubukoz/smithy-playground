@@ -12,6 +12,7 @@ import playground.smithyql.Listed
 import playground.smithyql.NullLiteral
 import playground.smithyql.StringLiteral
 import playground.smithyql.Struct
+import playground.smithyutil.EnumValues
 import smithy4s.Bijection
 import smithy4s.Document
 import smithy4s.Document.DArray
@@ -30,6 +31,8 @@ import smithy4s.schema.CollectionTag
 import smithy4s.schema.EnumTag
 import smithy4s.schema.EnumValue
 import smithy4s.schema.Field
+import smithy4s.schema.MapTag
+import smithy4s.schema.OptionalTag
 import smithy4s.schema.Primitive
 import smithy4s.schema.Primitive.*
 import smithy4s.schema.Schema
@@ -60,8 +63,9 @@ trait NodeEncoder[A] {
 
 object NodeEncoder {
 
-  implicit val encoderK: EncoderK[NodeEncoder, InputNode[Id]] =
-    new EncoderK[NodeEncoder, InputNode[Id]] {
+  implicit val encoderK: EncoderK[NodeEncoder] { type Result = InputNode[Id] } =
+    new EncoderK[NodeEncoder] {
+      type Result = InputNode[Id]
 
       def apply[A](
         fa: NodeEncoder[A],
@@ -115,13 +119,14 @@ object NodeEncoderVisitor extends SchemaVisitor[NodeEncoder] { self =>
       case PTimestamp  => string.contramap(_.toString)
     }
 
-  def option[A](
-    schema: Schema[A]
-  ): NodeEncoder[Option[A]] = {
+  def option[C[_], A](
+    tag: OptionalTag[C],
+    schema: Schema[A],
+  ): NodeEncoder[C[A]] = {
     val base = schema.compile(this)
     val nullDoc = document.toNode(Document.nullDoc)
 
-    _.fold(nullDoc)(base.toNode)
+    tag.fold(_, base.toNode, nullDoc)
   }
 
   def collection[C[_], A](
@@ -135,16 +140,19 @@ object NodeEncoderVisitor extends SchemaVisitor[NodeEncoder] { self =>
     member: Schema[A]
   ): NodeEncoder[List[A]] = member.compile(this).listed
 
-  def map[K, V](
+  def map[C[_, _], K, V](
     shapeId: ShapeId,
     hints: Hints,
+    tag: MapTag[C],
     key: Schema[K],
     value: Schema[V],
-  ): NodeEncoder[Map[K, V]] = {
+  ): NodeEncoder[C[K, V]] = {
     val fk = key.compile(this)
     val fv = value.compile(this)
 
-    _.toList
+    tag
+      .iterator(_)
+      .toList
       .parTraverse { case (k, v) =>
         fk.toNode(k) match {
           case StringLiteral(s) => Binding[Id](Identifier(s), fv.toNode(v)).asRight
@@ -163,8 +171,10 @@ object NodeEncoderVisitor extends SchemaVisitor[NodeEncoder] { self =>
     hints: Hints,
     tag: EnumTag[E],
     values: List[EnumValue[E]],
-    total: E => EnumValue[E],
-  ): NodeEncoder[E] = string.contramap(total(_).name)
+  ): NodeEncoder[E] = {
+    val total = EnumValues.total(tag, values)
+    string.contramap(total(_).name)
+  }
 
   def struct[S](
     shapeId: ShapeId,
@@ -248,7 +258,7 @@ object NodeEncoderVisitor extends SchemaVisitor[NodeEncoder] { self =>
     case DNumber(value)  => number.toNode(value.toString())
     case DNull           => NullLiteral()
     case DString(value)  => string.toNode(value)
-    case DObject(value) =>
+    case DObject(value)  =>
       obj(
         value
           .toList

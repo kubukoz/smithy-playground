@@ -55,18 +55,28 @@ object AddDynamicRefinements extends (Schema ~> Schema) {
     using RefinementProvider.lengthConstraint(schema.tag.iterator(_).size)
   )
 
+  private def map[C[_, _], K, V](
+    schema: Schema.MapSchema[C, K, V]
+  ): Schema[C[K, V]] = schema.reifyHint(
+    using RefinementProvider.lengthConstraint(schema.tag.iterator(_).size)
+  )
+
   private def enumSchema[A](
     schema: Schema.EnumerationSchema[A]
-  ): Schema[A] = schema
-    .reifyHint[Length](
-      using RefinementProvider.lengthConstraint(schema.total(_).stringValue.size)
-    )
-    .reifyHint(
-      using RefinementProvider.rangeConstraint[A, Int](schema.total(_).intValue)
-    )
-    .reifyHint(
-      using RefinementProvider.patternConstraint(schema.total(_).stringValue)
-    )
+  ): Schema[A] = {
+    val total = EnumValues.total(schema.tag, schema.values)
+
+    schema
+      .reifyHint[Length](
+        using RefinementProvider.lengthConstraint(total(_).stringValue.size)
+      )
+      .reifyHint(
+        using RefinementProvider.rangeConstraint[A, Int](total(_).intValue)
+      )
+      .reifyHint(
+        using RefinementProvider.patternConstraint(total(_).stringValue)
+      )
+  }
 
   def apply[A](
     schema: Schema[A]
@@ -91,7 +101,7 @@ object AddDynamicRefinements extends (Schema ~> Schema) {
         }
 
       case c: CollectionSchema[a, f] => collection[a, f](c)
-      case m: MapSchema[_, _]        => m.reifyHint[api.Length]
+      case m: MapSchema[c, k, v]     => map[c, k, v](m)
       case e: EnumerationSchema[_]   => enumSchema(e)
       // explicitly handling each remaining case, in order to get a "missing match" warning if the schema model changes
       case b: BijectionSchema[_, _]  => b
@@ -99,7 +109,7 @@ object AddDynamicRefinements extends (Schema ~> Schema) {
       case s: StructSchema[_]        => s
       case l: LazySchema[_]          => l
       case u: UnionSchema[_]         => u
-      case n: OptionSchema[_]        => n
+      case n: OptionSchema[?, ?]     => n
     }
 
 }

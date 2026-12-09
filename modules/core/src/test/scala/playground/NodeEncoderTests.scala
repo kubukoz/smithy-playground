@@ -15,8 +15,9 @@ import playground.smithyql.StringLiteral
 import smithy.api.TimestampFormat
 import smithy4s.Blob
 import smithy4s.Document
-import smithy4s.Timestamp
+import smithy4s.Nullable
 import smithy4s.schema.Schema
+import smithy4s.time.Timestamp
 import weaver.*
 
 object NodeEncoderTests extends FunSuite {
@@ -104,7 +105,7 @@ object NodeEncoderTests extends FunSuite {
   test("sparse list") {
     assertEncodes(
       SampleSparseList.schema,
-      SampleSparseList(List(Some(1), None, Some(3))),
+      SampleSparseList(List(Nullable.Value(1), Nullable.Null, Nullable.Value(3))),
       Listed[Id](List(1, NullLiteral(), 3)),
     )
   }
