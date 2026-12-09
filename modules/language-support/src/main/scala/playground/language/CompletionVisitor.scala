@@ -30,6 +30,7 @@ import smithy4s.Hints
 import smithy4s.Lazy
 import smithy4s.Refinement
 import smithy4s.ShapeId
+import smithy4s.Timestamp
 import smithy4s.dynamic.DynamicSchemaIndex
 import smithy4s.schema.Alt
 import smithy4s.schema.CollectionTag
@@ -37,13 +38,10 @@ import smithy4s.schema.EnumTag
 import smithy4s.schema.EnumTag.IntEnum
 import smithy4s.schema.EnumValue
 import smithy4s.schema.Field
-import smithy4s.schema.MapTag
-import smithy4s.schema.OptionalTag
 import smithy4s.schema.Primitive
 import smithy4s.schema.Schema
 import smithy4s.schema.Schema.*
 import smithy4s.schema.SchemaVisitor
-import smithy4s.time.Timestamp
 
 import java.util.UUID
 
@@ -255,13 +253,13 @@ object CompletionItem {
           s"${describeCollection(hints)} ${shapeId.name} { member: ${describeSchema(member)()} }"
         )
 
-      case e @ EnumerationSchema(_, _, _, _) =>
+      case e @ EnumerationSchema(_, _, _, _, _) =>
         e.tag match {
-          case IntEnum(_, _) => now(s"intEnum ${e.shapeId.name}")
-          case _             => now(s"enum ${e.shapeId.name}")
+          case IntEnum() => now(s"intEnum ${e.shapeId.name}")
+          case _         => now(s"enum ${e.shapeId.name}")
         }
 
-      case MapSchema(shapeId, _, _, key, value) =>
+      case MapSchema(shapeId, _, key, value) =>
         now(
           sparseTraitDescription(schema.hints).foldMap(_ + " ") +
             s"map ${shapeId.name} { key: ${describeSchema(key)()}, value: ${describeSchema(value)()} }"
@@ -271,7 +269,7 @@ object CompletionItem {
 
       case UnionSchema(shapeId, _, _, _) => now(s"union ${shapeId.name}")
 
-      case OptionSchema(_, underlying) =>
+      case OptionSchema(underlying) =>
         // ignore the fact that it's nullable, just describe the underlying schema
         describeSchema(underlying)
 
@@ -575,13 +573,12 @@ object CompletionVisitor extends SchemaVisitor[CompletionResolver] {
     }
   }
 
-  override def map[C[_, _], K, V](
+  override def map[K, V](
     shapeId: ShapeId,
     hints: Hints,
-    tag: MapTag[C],
     key: Schema[K],
     value: Schema[V],
-  ): CompletionResolver[C[K, V]] = {
+  ): CompletionResolver[Map[K, V]] = {
     val fk = key.compile(this)
     val fv = value.compile(this)
 
@@ -597,10 +594,9 @@ object CompletionVisitor extends SchemaVisitor[CompletionResolver] {
     )
   }
 
-  override def option[C[_], A](
-    tag: OptionalTag[C],
-    schema: Schema[A],
-  ): CompletionResolver[C[A]] = {
+  override def option[A](
+    schema: Schema[A]
+  ): CompletionResolver[Option[A]] = {
     val underlying = schema.compile(this)
 
     {
@@ -614,6 +610,7 @@ object CompletionVisitor extends SchemaVisitor[CompletionResolver] {
     hints: Hints,
     tag: EnumTag[E],
     values: List[EnumValue[E]],
+    total: E => EnumValue[E],
   ): CompletionResolver[E] = quoteAware { transformString =>
     values
       .map { enumValue =>
@@ -621,7 +618,7 @@ object CompletionVisitor extends SchemaVisitor[CompletionResolver] {
           CompletionItemKind.EnumMember,
           enumValue.name,
           InsertText.JustString(transformString(enumValue.name)),
-          Schema.enumeration(tag, values).addHints(hints).withId(shapeId),
+          Schema.enumeration(total, tag, values).addHints(hints).withId(shapeId),
         )
       }
   }

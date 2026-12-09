@@ -3,7 +3,7 @@ package playground.std
 import cats.Functor
 import cats.effect.std.UUIDGen
 import cats.syntax.all.*
-import smithy4s.time.Timestamp
+import smithy4s.Timestamp
 
 trait StdlibRuntime[F[_]] {
   def random: Random[F]

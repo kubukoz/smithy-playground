@@ -38,5 +38,5 @@ object Diffs {
 
   given Diff[Blob] = Diff[String].contramap(_.toUTF8String)
   given Diff[smithy4s.Document] = Diff.derived
-  given Diff[smithy4s.time.Timestamp] = Diff[String].contramap(_.toString())
+  given Diff[smithy4s.Timestamp] = Diff[String].contramap(_.toString())
 }

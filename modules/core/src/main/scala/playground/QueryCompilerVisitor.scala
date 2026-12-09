@@ -17,13 +17,12 @@ import smithy4s.Hints
 import smithy4s.Lazy
 import smithy4s.Refinement
 import smithy4s.ShapeId
+import smithy4s.Timestamp
 import smithy4s.schema.Alt
 import smithy4s.schema.CollectionTag
 import smithy4s.schema.EnumTag
 import smithy4s.schema.EnumValue
 import smithy4s.schema.Field
-import smithy4s.schema.MapTag
-import smithy4s.schema.OptionalTag
 import smithy4s.schema.Primitive
 import smithy4s.schema.Primitive.PBigDecimal
 import smithy4s.schema.Primitive.PBigInt
@@ -41,7 +40,6 @@ import smithy4s.schema.Primitive.PTimestamp
 import smithy4s.schema.Primitive.PUUID
 import smithy4s.schema.Schema
 import smithy4s.schema.SchemaVisitor
-import smithy4s.time.Timestamp
 import smithy4s.~>
 import types.*
 import util.chaining.*
@@ -82,7 +80,7 @@ object QueryCompilerVisitorInternal extends SchemaVisitor[QueryCompiler] {
     tag: Primitive[P],
   ): QueryCompiler[P] =
     tag match {
-      case PString  => string
+      case PString => string
       case PBoolean =>
         QueryCompiler
           .typeCheck(NodeKind.Bool) { case b @ BooleanLiteral(_) => b }
@@ -94,7 +92,7 @@ object QueryCompilerVisitorInternal extends SchemaVisitor[QueryCompiler] {
       case PFloat    => checkRange(number)("float") { case i if i.isDecimalFloat => i.toFloat }
       case PDouble   => checkRange(number)("double") { case i if i.isDecimalDouble => i.toDouble }
       case PDocument => document
-      case PBlob     =>
+      case PBlob =>
         (string, QueryCompiler.pos).tupled.emap { case (s, range) =>
           Either
             .catchNonFatal(Base64.getDecoder().decode(s))
@@ -105,7 +103,7 @@ object QueryCompilerVisitorInternal extends SchemaVisitor[QueryCompiler] {
         }
       case PBigDecimal => number
       case PBigInt     => checkRange(number)("bigint")(_.toBigIntExact.get)
-      case PUUID       =>
+      case PUUID =>
         stringLiteral.emap { s =>
           Either
             .catchOnly[IllegalArgumentException](UUID.fromString(s.value))
@@ -186,13 +184,12 @@ object QueryCompilerVisitorInternal extends SchemaVisitor[QueryCompiler] {
     member: Schema[A]
   ) = listWithPos(member.compile(this)).map(_.map(_._1))
 
-  def map[C[_, _], K, V](
+  def map[K, V](
     shapeId: ShapeId,
     hints: Hints,
-    tag: MapTag[C],
     key: Schema[K],
     value: Schema[V],
-  ): QueryCompiler[C[K, V]] = {
+  ): QueryCompiler[Map[K, V]] = {
     val fk = key.compile(this)
     val fv = value.compile(this)
 
@@ -210,7 +207,7 @@ object QueryCompilerVisitorInternal extends SchemaVisitor[QueryCompiler] {
               fv.compile(binding.value),
             ).parTupled
           }
-          .map(kvs => tag.fromIterator(kvs.iterator))
+          .map(_.toMap)
       }
   }
 
@@ -436,7 +433,7 @@ object QueryCompilerVisitorInternal extends SchemaVisitor[QueryCompiler] {
   val document: QueryCompiler[Document] =
     _.value match {
       case BooleanLiteral(value) => Document.fromBoolean(value).pure[QueryCompiler.Result]
-      case IntLiteral(value)     =>
+      case IntLiteral(value) =>
         Document.fromBigDecimal(BigDecimal(value)).pure[QueryCompiler.Result]
       case StringLiteral(value) => Document.fromString(value).pure[QueryCompiler.Result]
       // parTraverse in this file isn't going to work like you think it will
@@ -454,16 +451,15 @@ object QueryCompilerVisitorInternal extends SchemaVisitor[QueryCompiler] {
 
   val string: QueryCompiler[String] = stringLiteral.map(_.value)
 
-  def option[C[_], A](
-    tag: OptionalTag[C],
-    schema: Schema[A],
-  ): QueryCompiler[C[A]] = {
+  def option[A](
+    schema: Schema[A]
+  ): QueryCompiler[Option[A]] = {
     val underlying = schema.compile(this)
 
     in =>
       in.value match {
-        case NullLiteral() => tag.none[A].rightIor
-        case _             => underlying.compile(in).map(tag.some(_))
+        case NullLiteral() => None.rightIor
+        case _             => underlying.compile(in).map(Some(_))
       }
   }
 
@@ -472,6 +468,7 @@ object QueryCompilerVisitorInternal extends SchemaVisitor[QueryCompiler] {
     hints: Hints,
     tag: EnumTag[E],
     values: List[EnumValue[E]],
+    total: E => EnumValue[E],
   ): QueryCompiler[E] = (string, QueryCompiler.pos).tupled.emap { case (name, range) =>
     val byValue = values
       .find(_.stringValue === name)
