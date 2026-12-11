@@ -80,7 +80,7 @@ ThisBuild / mergifyStewardConfig ~= (_.map(_.withMergeMinors(true)))
 val ScalaLTS = "3.3.8"
 val ScalaNext = "3.7.4"
 
-val jsoniterVersion = "2.44.0"
+val jsoniterVersion = "2.45.0"
 val smithyVersion = "1.75.1"
 
 ThisBuild / scalaVersion := ScalaNext
